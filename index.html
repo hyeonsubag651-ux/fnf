@@ -12,7 +12,7 @@ canvas{display:block}#rot{display:none;position:fixed;inset:0;background:#0d0620
 <canvas id="c"></canvas><div id="rot">폰을 가로로 눕혀 주세요</div>
 <script>
 const W=960,H=540,cv=document.getElementById('c'),g=cv.getContext('2d');function fit(){const r=Math.min(innerWidth/W,innerHeight/H),d=Math.min(devicePixelRatio||1,3),cw=Math.floor(W*r),ch=Math.floor(H*r);cv.style.width=cw+'px';cv.style.height=ch+'px';cv.width=Math.floor(cw*d);cv.height=Math.floor(ch*d)}fit();addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,250));
-let BEAT=.4,STEP=.2,T0=.023;const SPEED=560,RY=448,RS=44,NS=41,LW=128,PX=224,OX=26,OY=40,OLW=30,OS=11,FLOOR=512,SC=1.45,CW=164,CH=152,AX=62,held=[0,0,0,0],ptr={},OCW=274,OCH=185,OGY=182,OSC=1.5;let dn=[],SL=0,slashed=0,V={},VC={p:null,e:null};
+let BEAT=.4,STEP=.2,T0=.023;const SPEED=560,RY=448,RS=44,NS=41,LW=128,PX=224,OX=26,OY=40,OLW=30,OS=11,FLOOR=512,SC=1.45,CW=164,CH=152,AX=62,held=[0,0,0,0],ptr={},OCW=274,OCH=185,OGY=182,OSC=1.5;let dn=[],SL=0,slashed=0,V={},VC={p:null,e:null},kd=[0,0,0,0];
 const COL=['#c24b99','#00e5ff','#12fa05','#f9393f'],F=s=>s+'px "Do Hyeon",sans-serif';
 /* 모드 구조: 곡/대사는 데이터로 분리. 새 모드 = MODS에 객체 추가 */
 const J=u=>fetch(u).then(r=>{if(!r.ok)throw u;return r.json()});
@@ -33,7 +33,7 @@ const u=new Uint8Array(n);let o=0;for(const c of cs){u.set(c,o);o+=c.length}retu
 function bestOf(s){try{return +localStorage.getItem('aar_'+s.title)||0}catch(e){return 0}}
 function blip(f){if(!ctx)return;const o=ctx.createOscillator(),v=ctx.createGain();o.type='square';o.frequency.value=f;v.gain.value=.04;o.connect(v);v.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.045)}
 function startPlay(){if(!buf){msg='음악 불러오는 중...';wait=true;return}msg='';wait=false;
-const mk=a=>a.map(c=>({t:T0+(c>>2)*STEP,d:c&3,s:0}));notes=mk(song.P);oppN=mk(song.O);for(const L of [notes,oppN]){L.sort((a,b)=>a.t-b.t);L.forEach((x,i)=>x.last=i+1>=L.length||L[i+1].t-x.t>.9)}dn=genDeath();vstop('p');vstop('e');
+const mk=a=>a.map(c=>({t:T0+(c>>2)*STEP,d:c&3,s:0}));notes=mk(song.P);oppN=mk(song.O);for(const L of [notes,oppN]){L.sort((a,b)=>a.t-b.t);L.forEach((x,i)=>{const gap=i+1>=L.length?9:L[i+1].t-x.t;x.len=gap>.9?Math.min(1.4,Math.max(.5,gap-.35)):0})}dn=genDeath();vstop('p');vstop('e');
 score=combo=0;health=.5;cnt=[0,0,0,0];pop=null;anim=[null,null];glow=[[0,0,0,0],[0,0,0,0]];
 startT=ctx.currentTime+1.6;srcs=[];gp=null;
 const mkS=(b,gn)=>{const x=ctx.createBufferSource();x.buffer=b;x.connect(gn||ctx.destination);if(gn)gn.connect(ctx.destination);x.start(startT);srcs.push(x)};
@@ -44,14 +44,14 @@ function missSnd(){if(!ctx)return;const o=ctx.createOscillator(),v=ctx.createGai
 /* 캐릭터 음성: pv1~4 플레이어 짧은, pl1~2 플레이어 긴, ev1~4 상대 짧은, el1~4 상대 긴 (같은 폴더, 파일명 pv1.mp3 등) */
 const VK=['pv1','pv2','pv3','pv4','pl1','pl2','ev1','ev2','ev3','ev4','el1','el2','el3','el4'];
 function loadVoices(){for(const k of VK){if(V[k]!==undefined)continue;V[k]=null;fetch(k+'.mp3').then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(b=>{V[k]=b}).catch(()=>{})}}
-function vstop(w){const c=VC[w];if(!c)return;try{c.v.gain.setTargetAtTime(0,ctx.currentTime,.03);c.x.stop(ctx.currentTime+.2)}catch(e){}VC[w]=null}
+function vstop(w,f){f=f||.03;const c=VC[w];if(!c)return;try{c.v.gain.setTargetAtTime(0,ctx.currentTime,f/2);c.x.stop(ctx.currentTime+f*4+.05)}catch(e){}VC[w]=null}
 function vplay(w,k){if(!ctx||!V[k])return;vstop(w);const x=ctx.createBufferSource(),v=ctx.createGain();x.buffer=V[k];v.gain.value=1.1;x.connect(v);v.connect(ctx.destination);x.start();VC[w]={x,v}}
-/* 프나펑식: 노트 방향(←↓↑→) = 아 이 오 으. 구절 마지막 노트는 긴 음성(있으면) */
+/* 프나펑식: 노트 방향(←↓↑→) = 아 이 오 으. 긴 노트(홀드)일 때만 긴 음성(있으면) */
 function sung(w,d,long){const q=w==='p'?'p':'e',lk=q+'l'+(d+1);vplay(w,long&&V[lk]?lk:q+'v'+(d+1))}
-function genDeath(){const P=song.P,ls=[[],[],[],[]];let last=0;for(const c of P){ls[c&3].push(c>>2);last=Math.max(last,c>>2)}
+function genDeath(){const ls=[[],[],[],[]];let last=0;for(const x of notes){ls[x.d].push([x.t,x.t+(x.len||0)]);last=Math.max(last,x.t)}
 let r=[...song.title].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);const rnd=()=>(r=(r*1664525+1013904223)>>>0)/4294967296;
-const out=[],near=(d,q)=>ls[d].some(z=>Math.abs(z-q)<=3);let st=60+Math.floor(rnd()*12);
-while(st<last-24){let ok=null;for(let k=0;k<14&&!ok;k++){const q=st+k,o=Math.floor(rnd()*4);for(let j=0;j<4;j++){const d=(o+j)%4;if(!near(d,q)){ok={q,d};break}}}
+const out=[],near=(d,q)=>ls[d].some(z=>q>z[0]-.6&&q<z[1]+.6);let st=60+Math.floor(rnd()*12);
+while(T0+st*STEP<last-4.8){let ok=null;for(let k=0;k<14&&!ok;k++){const q=st+k,o=Math.floor(rnd()*4);for(let j=0;j<4;j++){const d=(o+j)%4;if(!near(d,T0+q*STEP)){ok={q,d};break}}}
 if(ok)out.push({t:T0+ok.q*STEP,d:ok.d,s:0});st+=56+Math.floor(rnd()*40)}return out}
 function die(x){x.s=1;stop();vox(0);vstop('p');vstop('e');S='slain';SL=pt();slashed=0;anim=[{row:4,st:SL,fs:.2,hold:2},null]}
 function slashSnd(){if(!ctx)return;const n=ctx.currentTime,len=ctx.sampleRate*.3|0,b=ctx.createBuffer(1,len,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);
@@ -61,13 +61,15 @@ function sing(w,d){anim[w]={row:d+1,st:pt()}}
 function press(d){glow[1][d]=.15;if(S!=='play')return;const n=now();for(const x of dn)if(!x.s&&x.d===d&&Math.abs(x.t-n)<.14){die(x);return}let b=null,bd=.135;
 for(const x of notes){if(x.s||x.d!==d)continue;const e=Math.abs(x.t-n);if(e<bd){bd=e;b=x}else if(x.t-n>bd)break}
 if(!b)return;b.s=1;const r=bd<.045?0:bd<.09?1:2;score+=[350,200,100][r];health=Math.min(1,health+[.023,.015,-.01][r]);combo++;cnt[r]++;
-pop={txt:['SICK!!','GOOD','BAD'][r],r,t:pt()};sing(1,d);vox(1);sung('p',d,b.last)}
+pop={txt:['SICK!!','GOOD','BAD'][r],r,t:pt()};sing(1,d);vox(1);if(b.len>0)b.h=1;sung('p',d,b.len>0)}
 function update(dt){for(const w of glow)for(let i=0;i<4;i++)w[i]=Math.max(0,w[i]-dt);
 if(S==='select'&&ctx&&SONGS.length&&want!==SONGS[SEL])loadAudio(SONGS[SEL]);
 if(S==='dlg'&&dlg.c<dlg.txt.length){const o=Math.floor(dlg.c);dlg.c+=dt*30;if(Math.floor(dlg.c)>o&&dlg.txt[o]!==' ')blip(300)}
 if(wait&&buf&&S==='dlg')startPlay();if(S==='slain'){const e=pt()-SL;if(e>.5&&!slashed){slashed=1;slashSnd()}if(e>2.4)startPlay();return}if(S!=='play')return;const n=now();for(const x of dn)if(!x.s&&x.t<n-.14)x.s=2;
-for(const o of oppN)if(!o.s&&o.t<=n){o.s=1;sing(0,o.d);glow[0][o.d]=.15;sung('e',o.d,o.last)}
+for(const o of oppN)if(!o.s&&o.t<=n){o.s=1;sing(0,o.d);glow[0][o.d]=.15;if(o.len>0)o.h=1;sung('e',o.d,o.len>0)}
 for(const x of notes)if(!x.s&&x.t<n-.135){x.s=2;combo=0;cnt[3]++;health-=.05;pop={txt:'MISS',r:3,t:pt()};sing(1,x.d);vox(0);vstop('p');missSnd()}
+for(const x of notes)if(x.h===1){if(n>=x.t+x.len){x.h=2;score+=150;health=Math.min(1,health+.02);vstop('p',.12)}else if(!(held[x.d]>0||kd[x.d]>0)&&n<x.t+x.len-.1){x.h=3;combo=0;health-=.03;vstop('p',.05)}}
+for(const o of oppN)if(o.h===1){if(n>=o.t+o.len){o.h=2;vstop('e',.12)}else glow[0][o.d]=.15}
 if(health<=0){stop();S='over';vstop('p');vstop('e')}
 else if(n>buf.duration-.4){stop();const tot=song.P.length,acc=(cnt[0]+cnt[1]*.75+cnt[2]*.4)/tot*100;
 res={acc,rank:acc>=95?'S':acc>=85?'A':acc>=70?'B':acc>=50?'C':'D'};
@@ -80,9 +82,10 @@ else if(S==='over')startPlay();else if(S==='result')S='select'}
 function rowAt(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,cy=(e.clientY-r.top)/r.height*H;if(x>580||cy<118||cy>352)return -1;const i=Math.max(0,SEL-2)+Math.floor((cy-118)/58);return i<SONGS.length?i:-1}
 const KEY={ArrowLeft:0,KeyD:0,ArrowDown:1,KeyF:1,ArrowUp:2,KeyJ:2,ArrowRight:3,KeyK:3};
 addEventListener('keydown',e=>{if(e.repeat)return;if(S==='select'&&(e.code==='ArrowUp'||e.code==='ArrowDown')){e.preventDefault();SEL=Math.max(0,Math.min(SONGS.length-1,SEL+(e.code==='ArrowUp'?-1:1)));return}
-if(e.code in KEY){e.preventDefault();press(KEY[e.code]);return}
+if(e.code in KEY){e.preventDefault();kd[KEY[e.code]]++;press(KEY[e.code]);return}
 if(e.code==='Enter'||e.code==='Space'||e.code==='KeyZ'){e.preventDefault();if(S!=='play')confirm()}
 if(S==='select'){if(e.code==='KeyQ')OFF-=5;if(e.code==='KeyE')OFF+=5}});
+addEventListener('keyup',e=>{if(e.code in KEY){const d=KEY[e.code];kd[d]=Math.max(0,kd[d]-1)}});addEventListener('blur',()=>kd.fill(0));
 addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;e.preventDefault();const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W;
 if(S==='play'){const d=Math.max(0,Math.min(3,Math.floor((x-PX)/LW)));ptr[e.pointerId]=d;held[d]++;press(d)}
 else if(S==='select'&&e.clientY-r.top>r.height*.82){OFF+=x<W/2?-5:5}else if(S==='select'&&rowAt(e)>=0&&rowAt(e)!==SEL){SEL=rowAt(e)}else confirm()});
@@ -112,7 +115,14 @@ function arrow(x,y,d,s,fill,al,stroke){g.save();g.translate(x,y);g.rotate([0,-Ma
 g.moveTo(-1,0);g.lineTo(0,-1);g.lineTo(0,-.45);g.lineTo(1,-.45);g.lineTo(1,.45);g.lineTo(0,.45);g.lineTo(0,1);g.closePath();g.globalAlpha=al;
 if(fill){g.fillStyle=fill;g.fill()}g.lineWidth=.12;g.strokeStyle=stroke||'#fff';g.stroke();g.restore()}
 function txt(s,x,y,sz,c,al){g.font=F(sz);g.textAlign=al||'center';g.fillStyle=c||'#fff';g.fillText(s,x,y)}
-function lane(n,t,own){const dt=n.t-t;let x,y,sz;if(own){x=PX+n.d*LW+LW/2;y=RY-dt*SPEED;sz=NS}else{x=OX+n.d*OLW+OLW/2;y=OY-dt*SPEED*.3;sz=OS*.95}if(y<-40||y>H+40||(own&&n.s===1)||(!own&&n.s))return;arrow(x,y,n.d,sz,COL[n.d],n.s===2?.3:.95,'rgba(0,0,0,.7)')}
+function lane(n,t,own){const dt=n.t-t;let x,y,sz,sp,tw,by;
+if(own){x=PX+n.d*LW+LW/2;sp=SPEED;by=RY;sz=NS;tw=26}else{x=OX+n.d*OLW+OLW/2;sp=SPEED*.3;by=OY;sz=OS*.95;tw=7}
+y=by-dt*sp;
+if(n.len>0&&n.h!==2){const top=Math.max(by-(dt+n.len)*sp,-40),bot=Math.min(n.h===1?by:y,H+40);
+if(top<bot){const a=n.h===3||n.s===2?.28:.85;g.save();g.globalAlpha=a;g.fillStyle=n.h===3?'#777':COL[n.d];if(n.h===1){g.shadowColor=COL[n.d];g.shadowBlur=18}
+g.fillRect(x-tw/2,top,tw,bot-top);g.shadowBlur=0;g.globalAlpha=a*.4;g.fillStyle='#fff';g.fillRect(x-tw/6,top,tw/3,bot-top);g.restore()}}
+if(y<-40||y>H+40||(own&&n.s===1)||(!own&&n.s))return;
+arrow(x,y,n.d,sz,COL[n.d],n.s===2?.3:.95,'rgba(0,0,0,.7)')}
 function dlane(x,t){const y=RY-(x.t-t)*SPEED;if(y<-60||y>H+60||x.s===1)return;const cx=PX+x.d*LW+LW/2,k=.5+.5*Math.sin(pt()*10);
 g.save();g.shadowColor='#ff0015';g.shadowBlur=12+k*14;arrow(cx,y,x.d,NS*1.08,'#7d000c',x.s===2?.35:1,'#ff2a3a');g.restore();if(x.s!==2)txt('☠',cx,y+9,26,'#ffd6d6')}
 function wrap(s,mw){const out=[];let l='';for(const c of s){if(g.measureText(l+c).width>mw){out.push(l);l=c}else l+=c}out.push(l);return out}
