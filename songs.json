@@ -1,0 +1,15 @@
+[
+ {
+  "title": "Apex Arcade Rush",
+  "bpm": 150,
+  "offset": 0.023,
+  "len": "2:55",
+  "audio": "apex.mp3",
+  "chart": "apex-chart.json",
+  "intro": [
+   "어이, 거기 너. 마이크 잡을 줄은 아냐?",
+   "여긴 아케이드 꼭대기야. 박자를 놓치면 전원이 꺼지지.",
+   "...붙어보자."
+  ]
+ }
+]
